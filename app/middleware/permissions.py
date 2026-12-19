@@ -6,7 +6,6 @@ from flask_login import current_user, login_required
 def role_required(*allowed_roles):
     """
     Restrict access to users with specific roles.
-    Example: @role_required("admin")
     """
 
     def decorator(func):
@@ -38,3 +37,8 @@ def doctor_required(func):
 def patient_required(func):
     """Allow access only to patients."""
     return role_required("patient")(func)
+
+
+def ambulance_staff_required(func):
+    """Allow access only to ambulance staff."""
+    return role_required("ambulance_staff")(func)

@@ -63,3 +63,89 @@ def dashboard():
         recent_bookings=recent_bookings,
         recent_appointments=recent_appointments
     )
+    
+    @admin_bp.route("/create-staff", methods=["GET", "POST"])
+    
+    @login_required
+    def create_staff():
+        if not admin_required():
+            abort(403)
+
+    doctors = Doctor.query.all()
+    ambulances = Ambulance.query.all()
+
+    if request.method == "POST":
+
+        role = request.form.get("role")
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if role not in ("doctor", "ambulance_staff"):
+            flash("Invalid staff role.", "danger")
+            return redirect(url_for("admin.create_staff"))
+
+        if not email or len(password) < 8:
+            flash("Enter a valid email and password of at least 8 characters.", "danger")
+            return redirect(url_for("admin.create_staff"))
+
+        if User.query.filter_by(email=email).first():
+            flash("This email is already registered.", "danger")
+            return redirect(url_for("admin.create_staff"))
+
+        if role == "doctor":
+
+            doctor_id = request.form.get("doctor_id", type=int)
+            doctor = db.session.get(Doctor, doctor_id)
+
+            if not doctor:
+                flash("Please select a valid doctor.", "danger")
+                return redirect(url_for("admin.create_staff"))
+
+            if User.query.filter_by(doctor_id=doctor.id).first():
+                flash("This doctor already has a login account.", "warning")
+                return redirect(url_for("admin.create_staff"))
+
+            staff = User(
+                name=doctor.name,
+                email=email,
+                phone=doctor.phone,
+                role="doctor",
+                doctor_id=doctor.id,
+                is_email_verified=True
+            )
+
+        else:
+
+            ambulance_id = request.form.get("ambulance_id", type=int)
+            ambulance = db.session.get(Ambulance, ambulance_id)
+
+            if not ambulance:
+                flash("Please select a valid ambulance.", "danger")
+                return redirect(url_for("admin.create_staff"))
+
+            if User.query.filter_by(ambulance_id=ambulance.id).first():
+                flash("This ambulance already has a staff account.", "warning")
+                return redirect(url_for("admin.create_staff"))
+
+            staff = User(
+                name=ambulance.driver_name,
+                email=email,
+                phone=ambulance.phone,
+                role="ambulance_staff",
+                ambulance_id=ambulance.id,
+                is_email_verified=True
+            )
+
+        staff.set_password(password)
+
+        db.session.add(staff)
+        db.session.commit()
+
+        flash("Staff account created successfully.", "success")
+        return redirect(url_for("admin.create_staff"))
+
+    return render_template(
+        "admin/create_staff.html",
+        doctors=doctors,
+        ambulances=ambulances
+    )

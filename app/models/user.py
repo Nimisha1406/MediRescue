@@ -45,6 +45,20 @@ class User(UserMixin, db.Model):
         nullable=False,
         default="patient"
     )
+    
+    doctor_id = db.Column(
+    db.Integer,
+    db.ForeignKey("doctors.id"),
+    nullable=True,
+    unique=True
+    )
+    
+    ambulance_id = db.Column(
+    db.Integer,
+    db.ForeignKey("ambulances.id"),
+    nullable=True,
+    unique=True
+    )
 
     # Email verification status
     is_email_verified = db.Column(

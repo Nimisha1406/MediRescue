@@ -3,24 +3,35 @@ from flask import (
     request,
     redirect,
     url_for,
-    flash
+    flash,
+    abort
 )
 
-from flask_login import login_required, current_user
-
+from flask_login import current_user
 from extensions import db
 
 from app.blueprints.ambulance import ambulance_bp
 from app.models.ambulance import Ambulance
 from app.models.booking import Booking
+from app.models.user import User
+
+from app.middleware.permissions import (
+    patient_required,
+    ambulance_staff_required
+)
 
 
+# PATIENT: View available ambulances
 @ambulance_bp.route("/")
-@login_required
+@patient_required
 def available_ambulances():
 
-    ambulances = Ambulance.query.filter_by(
-        status="available"
+    ambulances = Ambulance.query.join(
+        User,
+        User.ambulance_id == Ambulance.id
+    ).filter(
+        Ambulance.status == "available",
+        User.role == "ambulance_staff"
     ).all()
 
     return render_template(
@@ -29,18 +40,23 @@ def available_ambulances():
     )
 
 
+# PATIENT: Book an ambulance
 @ambulance_bp.route("/book", methods=["GET", "POST"])
-@login_required
+@patient_required
 def book_ambulance():
 
-    ambulances = Ambulance.query.filter_by(
-        status="available"
+    ambulances = Ambulance.query.join(
+        User,
+        User.ambulance_id == Ambulance.id
+    ).filter(
+        Ambulance.status == "available",
+        User.role == "ambulance_staff"
     ).all()
 
     if request.method == "POST":
 
-        pickup = request.form.get("pickup_location")
-        destination = request.form.get("destination")
+        pickup = request.form.get("pickup_location", "").strip()
+        destination = request.form.get("destination", "").strip()
 
         emergency_type = request.form.get(
             "emergency_type",
@@ -48,10 +64,7 @@ def book_ambulance():
         )
 
         if not pickup or not destination:
-            flash(
-                "Please enter pickup and destination.",
-                "danger"
-            )
+            flash("Please enter pickup and destination.", "danger")
             return redirect(url_for("ambulance.book_ambulance"))
 
         try:
@@ -64,24 +77,19 @@ def book_ambulance():
             )
 
         except (TypeError, ValueError):
-
             flash(
-                "Please select valid pickup location on the map.",
+                "Please select a valid pickup location on the map.",
                 "danger"
             )
-
             return redirect(url_for("ambulance.book_ambulance"))
 
         if not ambulances:
-
             flash(
                 "No ambulances are currently available.",
                 "warning"
             )
-
             return redirect(url_for("ambulance.book_ambulance"))
 
-        # Select an available ambulance
         selected_ambulance = ambulances[0]
 
         booking = Booking(
@@ -101,13 +109,11 @@ def book_ambulance():
         db.session.commit()
 
         flash(
-            "Ambulance booking created successfully!",
+            "Ambulance request sent successfully!",
             "success"
         )
 
-        return redirect(
-            url_for("ambulance.my_bookings")
-        )
+        return redirect(url_for("ambulance.my_bookings"))
 
     return render_template(
         "ambulance/book.html",
@@ -115,8 +121,9 @@ def book_ambulance():
     )
 
 
+# PATIENT: View their ambulance bookings
 @ambulance_bp.route("/my-bookings")
-@login_required
+@patient_required
 def my_bookings():
 
     bookings = Booking.query.filter_by(
@@ -129,3 +136,93 @@ def my_bookings():
         "ambulance/my_bookings.html",
         bookings=bookings
     )
+
+
+# AMBULANCE STAFF: View assigned booking requests
+@ambulance_bp.route("/staff-dashboard")
+@ambulance_staff_required
+def staff_dashboard():
+
+    if not current_user.ambulance_id:
+        abort(403)
+
+    ambulance = db.session.get(
+        Ambulance,
+        current_user.ambulance_id
+    )
+
+    if not ambulance:
+        abort(403)
+
+    bookings = Booking.query.filter_by(
+        ambulance_id=ambulance.id
+    ).order_by(
+        Booking.created_at.desc()
+    ).all()
+
+    return render_template(
+        "ambulance/staff_dashboard.html",
+        ambulance=ambulance,
+        bookings=bookings
+    )
+
+
+# AMBULANCE STAFF: Accept or decline a booking
+@ambulance_bp.route(
+    "/booking/<int:booking_id>/<action>",
+    methods=["POST"]
+)
+@ambulance_staff_required
+def update_booking(booking_id, action):
+
+    if action not in ("accept", "decline"):
+        abort(404)
+
+    if not current_user.ambulance_id:
+        abort(403)
+
+    ambulance = db.session.get(
+        Ambulance,
+        current_user.ambulance_id
+    )
+
+    if not ambulance:
+        abort(403)
+
+    booking = Booking.query.filter_by(
+        id=booking_id,
+        ambulance_id=ambulance.id
+    ).first_or_404()
+
+    if booking.status != "pending":
+
+        flash(
+            "This booking has already been processed.",
+            "warning"
+        )
+
+    elif action == "accept":
+
+        booking.status = "accepted"
+        ambulance.status = "booked"
+
+        db.session.commit()
+
+        flash(
+            "Ambulance request accepted.",
+            "success"
+        )
+
+    else:
+
+        booking.status = "rejected"
+        ambulance.status = "available"
+
+        db.session.commit()
+
+        flash(
+            "Ambulance request declined. Vehicle is available again.",
+            "success"
+        )
+
+    return redirect(url_for("ambulance.staff_dashboard"))

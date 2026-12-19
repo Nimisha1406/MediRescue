@@ -32,12 +32,17 @@ def start_otp_verification(user, purpose):
 
 
 def dashboard_redirect(user):
-    """Redirect user according to their role."""
-
     if user.role == "admin":
         return redirect(url_for("admin.dashboard"))
 
-    return redirect(url_for("main.dashboard"))
+    elif user.role == "doctor":
+        return redirect(url_for("doctor.staff_dashboard"))
+
+    elif user.role == "ambulance_staff":
+        return redirect(url_for("ambulance.staff_dashboard"))
+
+    elif user.role == "patient":
+        return redirect(url_for("patient.dashboard"))
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])

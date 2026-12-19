@@ -1,16 +1,13 @@
 from flask import render_template
-from flask_login import login_required, current_user
+from flask_login import current_user
 
 from app.blueprints.patient import patient_bp
+from app.middleware.permissions import patient_required
 
 
 @patient_bp.route("/dashboard")
-@login_required
+@patient_required
 def dashboard():
-
-    if current_user.role == "admin":
-        from flask import redirect, url_for
-        return redirect(url_for("admin.dashboard"))
 
     return render_template(
         "main/dashboard.html",
@@ -19,7 +16,7 @@ def dashboard():
 
 
 @patient_bp.route("/profile")
-@login_required
+@patient_required
 def profile():
 
     return render_template(

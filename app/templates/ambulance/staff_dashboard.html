@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Ambulance Staff Dashboard | MediRescue{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4 mb-5">
+
+    <div class="mb-4">
+        <h2 class="text-primary">Ambulance Staff Dashboard</h2>
+
+        <p class="text-muted">
+            Welcome, {{ ambulance.driver_name }}
+        </p>
+
+        <p>
+            Vehicle Number: {{ ambulance.vehicle_no }}
+        </p>
+
+        <p>
+            Current Status:
+            <span class="badge bg-info">
+                {{ ambulance.status|capitalize }}
+            </span>
+        </p>
+    </div>
+
+    <div class="card shadow border-0">
+
+        <div class="card-header bg-primary text-white">
+            <h5 class="mb-0">Ambulance Booking Requests</h5>
+        </div>
+
+        <div class="card-body table-responsive">
+
+            <table class="table table-hover align-middle">
+
+                <thead class="table-light">
+                    <tr>
+                        <th>Patient</th>
+                        <th>Pickup Location</th>
+                        <th>Destination</th>
+                        <th>Emergency Type</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+
+                    {% for booking in bookings %}
+
+                    <tr>
+
+                        <td>
+                            {{ booking.patient.name }}
+                            <br>
+                            <small>
+                                {{ booking.patient.phone }}
+                            </small>
+                        </td>
+
+                        <td>{{ booking.pickup_location }}</td>
+
+                        <td>{{ booking.destination }}</td>
+
+                        <td>{{ booking.emergency_type }}</td>
+
+                        <td>
+                            {% if booking.status == 'accepted' %}
+                                <span class="badge bg-success">
+                                    Accepted
+                                </span>
+
+                            {% elif booking.status == 'rejected' %}
+                                <span class="badge bg-danger">
+                                    Rejected
+                                </span>
+
+                            {% else %}
+                                <span class="badge bg-warning text-dark">
+                                    {{ booking.status|capitalize }}
+                                </span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+
+                            {% if booking.status == 'pending' %}
+
+                            <form method="POST"
+                                  action="{{ url_for('ambulance.update_booking',
+                                  booking_id=booking.id,
+                                  action='accept') }}"
+                                  class="d-inline">
+
+                                <input type="hidden"
+                                       name="csrf_token"
+                                       value="{{ csrf_token() }}">
+
+                                <button class="btn btn-success btn-sm">
+                                    Accept
+                                </button>
+
+                            </form>
+
+                            <form method="POST"
+                                  action="{{ url_for('ambulance.update_booking',
+                                  booking_id=booking.id,
+                                  action='decline') }}"
+                                  class="d-inline">
+
+                                <input type="hidden"
+                                       name="csrf_token"
+                                       value="{{ csrf_token() }}">
+
+                                <button class="btn btn-danger btn-sm">
+                                    Decline
+                                </button>
+
+                            </form>
+
+                            {% else %}
+                                —
+                            {% endif %}
+
+                        </td>
+
+                    </tr>
+
+                    {% else %}
+
+                    <tr>
+                        <td colspan="6" class="text-center py-4">
+                            No ambulance requests found.
+                        </td>
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}Welcome | MediRescue{% endblock %}
+
+{% block content %}
+
+<div class="container py-5">
+    <div class="row justify-content-center align-items-center">
+
+        <div class="col-lg-9">
+            <div class="card shadow-lg border-0">
+                <div class="row g-0">
+
+                    <div class="col-md-7 bg-primary text-white p-5">
+                        <h1 class="fw-bold mb-3">
+                            Welcome to MediRescue
+                        </h1>
+
+                        <p class="lead">
+                            Healthcare and emergency assistance,
+                            connected in one place.
+                        </p>
+
+                        <p>
+                            Book ambulance services and request
+                            doctor consultations through one platform.
+                        </p>
+                    </div>
+
+                    <div class="col-md-5 p-5 text-center">
+
+                        <h3 class="mb-3">Get Started</h3>
+
+                        <p class="text-muted mb-4">
+                            Please choose an option to continue.
+                        </p>
+
+                        <a href="{{ url_for('auth.login') }}"
+                           class="btn btn-primary btn-lg w-100 mb-3">
+                            Login
+                        </a>
+
+                        <a href="{{ url_for('auth.register') }}"
+                           class="btn btn-outline-primary btn-lg w-100">
+                            Register
+                        </a>
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}
