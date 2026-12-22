@@ -1,5 +1,8 @@
 from flask import render_template, redirect, url_for, flash
 from flask_login import login_required, current_user
+from flask import request, abort
+
+from extensions import db
 
 from app.blueprints.admin import admin_bp
 
@@ -9,25 +12,13 @@ from app.models.doctor import Doctor
 from app.models.booking import Booking
 from app.models.appointment import Appointment
 
-
-def admin_required():
-    return (
-        current_user.is_authenticated
-        and current_user.role == "admin"
-    )
+from app.middleware.permissions import admin_required
 
 
 @admin_bp.route("/dashboard")
-@login_required
+@admin_required
 def dashboard():
-
-    if not admin_required():
-        flash(
-            "You are not authorized to access the admin dashboard.",
-            "danger"
-        )
-        return redirect(url_for("main.dashboard"))
-
+    
     total_users = User.query.filter_by(
         role="patient"
     ).count()
@@ -64,13 +55,9 @@ def dashboard():
         recent_appointments=recent_appointments
     )
     
-    @admin_bp.route("/create-staff", methods=["GET", "POST"])
-    
-    @login_required
-    def create_staff():
-        if not admin_required():
-            abort(403)
-
+@admin_bp.route("/create-staff", methods=["GET", "POST"])
+@admin_required
+def create_staff():
     doctors = Doctor.query.all()
     ambulances = Ambulance.query.all()
 

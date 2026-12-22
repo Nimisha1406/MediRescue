@@ -87,14 +87,11 @@ def create_and_send_otp(user, purpose):
     try:
         send_otp_email(user, otp, purpose)
 
-    except Exception:
-        current_app.logger.exception(
-            "Failed to send verification email."
-        )
-
+    except Exception as error:
+        print("OTP EMAIL ERROR:", repr(error))
+        current_app.logger.exception("Failed to send verification email.")
         user.clear_otp()
         db.session.commit()
-
         return False
 
     return True

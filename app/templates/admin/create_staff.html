@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <h2>Create Staff Account</h2>
+
+    <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="mb-3">
+            <label class="form-label">Staff Role</label>
+            <select name="role" id="role" class="form-select" required>
+                <option value="">Select Role</option>
+                <option value="doctor">Doctor</option>
+                <option value="ambulance_staff">Ambulance Staff</option>
+            </select>
+        </div>
+
+        <div class="mb-3" id="doctor-field" style="display:none;">
+            <label class="form-label">Select Doctor</label>
+            <select name="doctor_id" class="form-select">
+                <option value="">Select Doctor</option>
+                {% for doctor in doctors %}
+                <option value="{{ doctor.id }}">
+                    {{ doctor.name }} - {{ doctor.specialty }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="mb-3" id="ambulance-field" style="display:none;">
+            <label class="form-label">Select Ambulance</label>
+            <select name="ambulance_id" class="form-select">
+                <option value="">Select Ambulance</option>
+                {% for ambulance in ambulances %}
+                <option value="{{ ambulance.id }}">
+                    {{ ambulance.vehicle_no }} - {{ ambulance.driver_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Login Email</label>
+            <input type="email" name="email" class="form-control" required>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Temporary Password</label>
+            <input type="password" name="password" class="form-control"
+                   minlength="8" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Create Account
+        </button>
+    </form>
+</div>
+
+<script>
+document.getElementById("role").addEventListener("change", function () {
+    document.getElementById("doctor-field").style.display =
+        this.value === "doctor" ? "block" : "none";
+
+    document.getElementById("ambulance-field").style.display =
+        this.value === "ambulance_staff" ? "block" : "none";
+});
+</script>
+{% endblock %}
