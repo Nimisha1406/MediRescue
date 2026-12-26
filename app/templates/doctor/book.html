@@ -4,7 +4,7 @@
 
 {% block content %}
 
-<div class="row justify-content-center mt-4">
+<div class="row justify-content-center mt-4 mb-5">
     <div class="col-md-7">
 
         <div class="card shadow border-0">
@@ -36,6 +36,7 @@
                     <div class="mb-3">
                         <label class="form-label">Appointment Date</label>
                         <input type="date"
+                               id="appointment_date"
                                name="appointment_date"
                                class="form-control"
                                min="{{ today }}"
@@ -45,17 +46,14 @@
                     <div class="mb-3">
                         <label class="form-label">Appointment Time</label>
                         <select name="appointment_time"
+                                id="appointment_time"
                                 class="form-select" required>
                             <option value="">Select a time</option>
-                            <option value="09:00 AM">09:00 AM</option>
-                            <option value="10:00 AM">10:00 AM</option>
-                            <option value="11:00 AM">11:00 AM</option>
-                            <option value="12:00 PM">12:00 PM</option>
-                            <option value="02:00 PM">02:00 PM</option>
-                            <option value="03:00 PM">03:00 PM</option>
-                            <option value="04:00 PM">04:00 PM</option>
-                            <option value="05:00 PM">05:00 PM</option>
+                            {% for slot in time_slots %}
+                            <option value="{{ slot }}" data-slot="{{ slot }}">{{ slot }}</option>
+                            {% endfor %}
                         </select>
+                        <small id="slot-status" class="text-muted"></small>
                     </div>
 
                     <div class="mb-4">
@@ -81,4 +79,54 @@
     </div>
 </div>
 
+<script>
+const dateInput = document.getElementById("appointment_date");
+const timeSelect = document.getElementById("appointment_time");
+const slotStatus = document.getElementById("slot-status");
+const bookedSlotsUrl = "{{ url_for('doctor.booked_slots', doctor_id=doctor.id) }}";
+
+async function refreshAvailableSlots() {
+    const selectedDate = dateInput.value;
+    const options = timeSelect.querySelectorAll("option[data-slot]");
+
+    options.forEach(opt => {
+        opt.disabled = false;
+        opt.textContent = opt.dataset.slot;
+    });
+    slotStatus.textContent = "";
+
+    if (!selectedDate) {
+        return;
+    }
+
+    try {
+        const resp = await fetch(`${bookedSlotsUrl}?date=${encodeURIComponent(selectedDate)}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const booked = new Set(data.booked_slots || []);
+
+        options.forEach(opt => {
+            if (booked.has(opt.dataset.slot)) {
+                opt.disabled = true;
+                opt.textContent = `${opt.dataset.slot} (Already booked)`;
+                if (timeSelect.value === opt.value) {
+                    timeSelect.value = "";
+                }
+            }
+        });
+
+        if (booked.size > 0) {
+            slotStatus.textContent = `${booked.size} slot(s) already booked on this date.`;
+        } else {
+            slotStatus.textContent = "All time slots are currently available.";
+        }
+    } catch (err) {
+        // Backend validation and unique DB index still enforce slot availability.
+    }
+}
+
+dateInput.addEventListener("change", refreshAvailableSlots);
+</script>
+
 {% endblock %}
+

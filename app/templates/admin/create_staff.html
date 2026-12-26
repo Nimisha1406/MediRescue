@@ -1,69 +1,197 @@
 {% extends "base.html" %}
 
+{% block title %}Create Staff Account | MediRescue{% endblock %}
+
 {% block content %}
-<div class="container mt-4">
-    <h2>Create Staff Account</h2>
+<div class="container mt-4 mb-5">
 
-    <form method="POST">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-
-        <div class="mb-3">
-            <label class="form-label">Staff Role</label>
-            <select name="role" id="role" class="form-select" required>
-                <option value="">Select Role</option>
-                <option value="doctor">Doctor</option>
-                <option value="ambulance_staff">Ambulance Staff</option>
-            </select>
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="text-primary mb-1">Create Staff Account</h2>
+            <p class="text-muted mb-0">
+                Link a login to an existing record or add a new doctor/ambulance—they will receive a one-time email link to set their own password.
+            </p>
         </div>
-
-        <div class="mb-3" id="doctor-field" style="display:none;">
-            <label class="form-label">Select Doctor</label>
-            <select name="doctor_id" class="form-select">
-                <option value="">Select Doctor</option>
-                {% for doctor in doctors %}
-                <option value="{{ doctor.id }}">
-                    {{ doctor.name }} - {{ doctor.specialty }}
-                </option>
-                {% endfor %}
-            </select>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('admin.manage_doctors') }}" class="btn btn-outline-success">Manage Doctors ({{ all_doctors_count }})</a>
+            <a href="{{ url_for('admin.manage_ambulances') }}" class="btn btn-outline-primary">Manage Ambulances ({{ all_ambulances_count }})</a>
         </div>
+    </div>
 
-        <div class="mb-3" id="ambulance-field" style="display:none;">
-            <label class="form-label">Select Ambulance</label>
-            <select name="ambulance_id" class="form-select">
-                <option value="">Select Ambulance</option>
-                {% for ambulance in ambulances %}
-                <option value="{{ ambulance.id }}">
-                    {{ ambulance.vehicle_no }} - {{ ambulance.driver_name }}
-                </option>
-                {% endfor %}
-            </select>
+    <div class="card shadow border-0">
+        <div class="card-body p-4">
+            <form method="POST" action="{{ url_for('admin.create_staff') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Staff Role *</label>
+                        <select name="role" id="role" class="form-select" required>
+                            <option value="">Select Role</option>
+                            <option value="doctor" {% if preselected_role == 'doctor' %}selected{% endif %}>Doctor</option>
+                            <option value="ambulance_staff" {% if preselected_role == 'ambulance_staff' %}selected{% endif %}>Ambulance Staff</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Profile Option *</label>
+                        <select name="mode" id="mode" class="form-select" required>
+                            <option value="existing">Link to Existing Record</option>
+                            <option value="new">Add New Doctor / Ambulance</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Existing Doctor -->
+                <div class="mb-3" id="existing-doctor-field" style="display:none;">
+                    <label class="form-label">Select Existing Unlinked Doctor</label>
+                    <select name="doctor_id" class="form-select">
+                        <option value="">Select Doctor</option>
+                        {% for doctor in doctors %}
+                        <option value="{{ doctor.id }}" {% if preselected_doctor_id == doctor.id %}selected{% endif %}>
+                            {{ doctor.name }} - {{ doctor.specialty }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% if not doctors %}
+                        <small class="text-muted">All existing doctors already have login accounts. Switch to "Add New Doctor / Ambulance" above.</small>
+                    {% endif %}
+                </div>
+
+                <!-- Existing Ambulance -->
+                <div class="mb-3" id="existing-ambulance-field" style="display:none;">
+                    <label class="form-label">Select Existing Unlinked Ambulance</label>
+                    <select name="ambulance_id" class="form-select">
+                        <option value="">Select Ambulance</option>
+                        {% for ambulance in ambulances %}
+                        <option value="{{ ambulance.id }}" {% if preselected_ambulance_id == ambulance.id %}selected{% endif %}>
+                            {{ ambulance.vehicle_no }} - {{ ambulance.driver_name }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    {% if not ambulances %}
+                        <small class="text-muted">All existing ambulances already have login accounts. Switch to "Add New Doctor / Ambulance" above.</small>
+                    {% endif %}
+                </div>
+
+                <!-- New Doctor Fields -->
+                <div id="new-doctor-fields" style="display:none;" class="border rounded p-3 mb-3 bg-light">
+                    <h6 class="text-success mb-3">New Doctor Details</h6>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Doctor Full Name *</label>
+                            <input type="text" name="name" class="form-control doctor-req" placeholder="Dr. Full Name">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Specialty *</label>
+                            <input type="text" name="specialty" class="form-control doctor-req" placeholder="e.g. Neurologist">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Qualification *</label>
+                            <input type="text" name="qualification" class="form-control doctor-req" placeholder="e.g. MBBS, MD">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Phone Number *</label>
+                            <input type="tel" name="phone" class="form-control doctor-req" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Consultation Fee (₹) *</label>
+                            <input type="number" step="0.01" min="0" name="consultation_fee" class="form-control" value="500">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Experience (years)</label>
+                            <input type="number" min="0" name="experience" class="form-control" value="0">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- New Ambulance Fields -->
+                <div id="new-ambulance-fields" style="display:none;" class="border rounded p-3 mb-3 bg-light">
+                    <h6 class="text-primary mb-3">New Ambulance Details</h6>
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">Vehicle Number *</label>
+                            <input type="text" name="vehicle_no" class="form-control ambulance-req" placeholder="e.g. WB-38A-2001">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Driver Name *</label>
+                            <input type="text" name="driver_name" class="form-control ambulance-req" placeholder="Driver Full Name">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Phone Number *</label>
+                            <input type="tel" name="phone" class="form-control ambulance-req" pattern="[0-9]{10}" maxlength="10" placeholder="10-digit number">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Latitude *</label>
+                            <input type="number" step="any" name="latitude" class="form-control" value="23.6889">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Longitude *</label>
+                            <input type="number" step="any" name="longitude" class="form-control" value="86.9661">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">Initial Status</label>
+                            <select name="status" class="form-select">
+                                <option value="available">Available</option>
+                                <option value="maintenance">Maintenance</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-8">
+                        <label class="form-label">Staff Login Email *</label>
+                        <input type="email" name="email" class="form-control" placeholder="staff@example.com" required>
+                        <small class="text-muted">
+                            A one-time "Set Your Password" link (valid for 24 hours) will be emailed here—no temporary password needs to be shared.
+                        </small>
+                    </div>
+                </div>
+
+                <div class="mt-4 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-envelope-check me-1"></i> Create Account &amp; Send Setup Link
+                    </button>
+                    <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary">Back to Dashboard</a>
+                </div>
+            </form>
         </div>
+    </div>
 
-        <div class="mb-3">
-            <label class="form-label">Login Email</label>
-            <input type="email" name="email" class="form-control" required>
-        </div>
-
-        <div class="mb-3">
-            <label class="form-label">Temporary Password</label>
-            <input type="password" name="password" class="form-control"
-                   minlength="8" required>
-        </div>
-
-        <button type="submit" class="btn btn-primary">
-            Create Account
-        </button>
-    </form>
 </div>
 
 <script>
-document.getElementById("role").addEventListener("change", function () {
-    document.getElementById("doctor-field").style.display =
-        this.value === "doctor" ? "block" : "none";
+const roleSelect = document.getElementById("role");
+const modeSelect = document.getElementById("mode");
+const existingDoctor = document.getElementById("existing-doctor-field");
+const existingAmbulance = document.getElementById("existing-ambulance-field");
+const newDoctor = document.getElementById("new-doctor-fields");
+const newAmbulance = document.getElementById("new-ambulance-fields");
 
-    document.getElementById("ambulance-field").style.display =
-        this.value === "ambulance_staff" ? "block" : "none";
-});
+function updateFormFields() {
+    const role = roleSelect.value;
+    const mode = modeSelect.value;
+
+    const showExistingDoctor = role === "doctor" && mode === "existing";
+    const showExistingAmbulance = role === "ambulance_staff" && mode === "existing";
+    const showNewDoctor = role === "doctor" && mode === "new";
+    const showNewAmbulance = role === "ambulance_staff" && mode === "new";
+
+    existingDoctor.style.display = showExistingDoctor ? "block" : "none";
+    existingAmbulance.style.display = showExistingAmbulance ? "block" : "none";
+    newDoctor.style.display = showNewDoctor ? "block" : "none";
+    newAmbulance.style.display = showNewAmbulance ? "block" : "none";
+
+    // Disable hidden section inputs so duplicate names (e.g. phone) don't collide on submit
+    newDoctor.querySelectorAll("input, select").forEach(el => el.disabled = !showNewDoctor);
+    newAmbulance.querySelectorAll("input, select").forEach(el => el.disabled = !showNewAmbulance);
+
+    newDoctor.querySelectorAll(".doctor-req").forEach(el => el.required = showNewDoctor);
+    newAmbulance.querySelectorAll(".ambulance-req").forEach(el => el.required = showNewAmbulance);
+}
+
+roleSelect.addEventListener("change", updateFormFields);
+modeSelect.addEventListener("change", updateFormFields);
+updateFormFields();
 </script>
 {% endblock %}

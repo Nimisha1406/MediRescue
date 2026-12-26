@@ -136,15 +136,43 @@
                         {% if current_user.role == 'admin' %}
 
                             <li class="nav-item">
-
                                 <a class="nav-link"
-                                   href="{{ url_for('admin.dashboard') }}">
-
-                                    <i class="bi bi-gear me-1"></i>
-                                    Admin Panel
-
+                                   href="{{ url_for('admin.manage_doctors') }}">
+                                    <i class="bi bi-person-badge me-1"></i>
+                                    Doctors
                                 </a>
+                            </li>
 
+                            <li class="nav-item">
+                                <a class="nav-link"
+                                   href="{{ url_for('admin.manage_ambulances') }}">
+                                    <i class="bi bi-truck me-1"></i>
+                                    Ambulances
+                                </a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link"
+                                   href="{{ url_for('admin.create_staff') }}">
+                                    <i class="bi bi-person-plus me-1"></i>
+                                    Create Staff
+                                </a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link"
+                                   href="{{ url_for('admin.appointments') }}">
+                                    <i class="bi bi-calendar-check me-1"></i>
+                                    Appointments
+                                </a>
+                            </li>
+
+                            <li class="nav-item">
+                                <a class="nav-link"
+                                   href="{{ url_for('admin.bookings') }}">
+                                    <i class="bi bi-journal-medical me-1"></i>
+                                    Bookings
+                                </a>
                             </li>
 
                         {% endif %}

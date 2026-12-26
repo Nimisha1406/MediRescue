@@ -45,6 +45,26 @@ class Appointment(db.Model):
         nullable=False
     )
 
+    original_date = db.Column(
+        db.Date,
+        nullable=True
+    )
+
+    original_time = db.Column(
+        db.String(20),
+        nullable=True
+    )
+
+    staff_note = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    updated_at = db.Column(
+        db.DateTime,
+        nullable=True
+    )
+
     created_at = db.Column(
         db.DateTime,
         default=datetime.utcnow

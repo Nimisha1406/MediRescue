@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+
+{% block title %}All Ambulance Bookings | MediRescue{% endblock %}
+
+{% block content %}
+
+<div class="container mt-4 mb-5">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="text-primary mb-1">Ambulance Bookings</h2>
+            <p class="text-muted mb-0">View which ambulance requests have been accepted, declined, shifted, or are still pending.</p>
+        </div>
+        <a href="{{ url_for('admin.dashboard') }}" class="btn btn-secondary">
+            Back to Dashboard
+        </a>
+    </div>
+
+    <!-- Filter Pills -->
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a href="{{ url_for('admin.bookings', status='all') }}"
+           class="btn btn-sm {% if status_filter == 'all' %}btn-dark{% else %}btn-outline-dark{% endif %}">
+            All ({{ counts.all }})
+        </a>
+        <a href="{{ url_for('admin.bookings', status='pending') }}"
+           class="btn btn-sm {% if status_filter == 'pending' %}btn-warning{% else %}btn-outline-warning{% endif %}">
+            Pending ({{ counts.pending }})
+        </a>
+        <a href="{{ url_for('admin.bookings', status='accepted') }}"
+           class="btn btn-sm {% if status_filter == 'accepted' %}btn-success{% else %}btn-outline-success{% endif %}">
+            Accepted ({{ counts.accepted }})
+        </a>
+        <a href="{{ url_for('admin.bookings', status='rescheduled') }}"
+           class="btn btn-sm {% if status_filter == 'rescheduled' %}btn-info{% else %}btn-outline-info{% endif %}">
+            Shifted ({{ counts.rescheduled }})
+        </a>
+        <a href="{{ url_for('admin.bookings', status='rejected') }}"
+           class="btn btn-sm {% if status_filter == 'rejected' %}btn-danger{% else %}btn-outline-danger{% endif %}">
+            Declined ({{ counts.rejected }})
+        </a>
+    </div>
+
+    <div class="card shadow border-0">
+        <div class="card-body table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Patient</th>
+                        <th>Ambulance</th>
+                        <th>Pickup → Destination</th>
+                        <th>Emergency</th>
+                        <th>Scheduled Slot</th>
+                        <th>Status</th>
+                        <th>Staff Note</th>
+                        <th>Updated</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for booking in bookings %}
+                    <tr>
+                        <td>#{{ booking.id }}</td>
+                        <td>
+                            {{ booking.patient.name }}
+                            <br><small class="text-muted">{{ booking.patient.phone }}</small>
+                        </td>
+                        <td>
+                            {% if booking.ambulance %}
+                                {{ booking.ambulance.vehicle_no }}
+                                <br><small class="text-muted">{{ booking.ambulance.driver_name }}</small>
+                            {% else %}
+                                Unassigned
+                            {% endif %}
+                        </td>
+                        <td>
+                            <small>{{ booking.pickup_location }} → {{ booking.destination }}</small>
+                        </td>
+                        <td>{{ booking.emergency_type }}</td>
+                        <td>
+                            {% if booking.scheduled_date %}
+                                <strong>{{ booking.scheduled_date.strftime('%d-%m-%Y') }}</strong>
+                                <br><small>{{ booking.scheduled_time }}</small>
+                            {% else %}
+                                <span class="text-muted small">Immediate</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if booking.status == 'accepted' %}
+                                <span class="badge bg-success">Accepted</span>
+                            {% elif booking.status == 'rejected' %}
+                                <span class="badge bg-danger">Declined</span>
+                            {% elif booking.status == 'rescheduled' %}
+                                <span class="badge bg-info text-dark">Shifted</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">{{ booking.status|capitalize }}</span>
+                            {% endif %}
+                        </td>
+                        <td><small>{{ booking.staff_note or '—' }}</small></td>
+                        <td>
+                            <small class="text-muted">
+                                {% if booking.updated_at %}
+                                    {{ booking.updated_at.strftime('%d-%m-%Y %H:%M') }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </small>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="9" class="text-center py-4">No bookings found for this filter.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+{% endblock %}

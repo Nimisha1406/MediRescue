@@ -1,4 +1,8 @@
-from flask import Flask
+import os
+import secrets
+
+from flask import Flask, session
+from flask_login import current_user, logout_user
 
 from config import Config
 from extensions import db, login_manager, csrf, mail
@@ -10,6 +14,12 @@ def create_app():
 
     # Load configuration
     app.config.from_object(Config)
+
+    # Set SERVER_BOOT_ID in environment when running multiple WSGI workers;
+    # otherwise a fresh ID is generated on each server restart.
+    app.config["SERVER_BOOT_ID"] = (
+        os.getenv("SERVER_BOOT_ID") or secrets.token_hex(16)
+    )
 
     # Initialize extensions
     db.init_app(app)
@@ -24,6 +34,14 @@ def create_app():
     @login_manager.user_loader
     def load_user(user_id):
         return db.session.get(User, int(user_id))
+
+    @app.before_request
+    def enforce_session_lifetime():
+        session.permanent = False
+        if current_user.is_authenticated:
+            if session.get("server_boot_id") != app.config["SERVER_BOOT_ID"]:
+                logout_user()
+                session.clear()
 
     # Import blueprints
     from app.blueprints.auth import auth_bp

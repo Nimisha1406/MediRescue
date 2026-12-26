@@ -6,14 +6,20 @@ from flask import (
     redirect,
     url_for,
     flash,
-    session
+    session,
+    current_app
 )
 from flask_login import login_user, logout_user, login_required
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 
 from app.blueprints.auth import auth_bp
 from app.models.user import User
 from extensions import db
 from app.services.otp_service import create_and_send_otp
+from app.services.notification_service import (
+    INVITE_TOKEN_SALT,
+    INVITE_MAX_AGE_SECONDS,
+)
 
 
 def start_otp_verification(user, purpose):
@@ -173,7 +179,9 @@ def verify_otp():
         session.pop("otp_attempts", None)
         session.pop("otp_last_sent_at", None)
 
-        login_user(user)
+        session.permanent = False
+        session["server_boot_id"] = current_app.config["SERVER_BOOT_ID"]
+        login_user(user, remember=False)
 
         flash("Email verified successfully! Welcome to MediRescue.", "success")
         return dashboard_redirect(user)
@@ -347,3 +355,61 @@ def resend_reset_otp():
         flash("Unable to send OTP. Please try again later.", "danger")
 
     return redirect(url_for("auth.reset_password"))
+
+
+@auth_bp.route("/set-password/<token>", methods=["GET", "POST"])
+def set_password_from_invite(token):
+    """Allow newly registered staff to set their own password via a one-time link."""
+
+    serializer = URLSafeTimedSerializer(current_app.config["SECRET_KEY"])
+
+    try:
+        payload = serializer.loads(
+            token,
+            salt=INVITE_TOKEN_SALT,
+            max_age=INVITE_MAX_AGE_SECONDS,
+        )
+    except SignatureExpired:
+        flash(
+            "This password setup link has expired. Ask your administrator to resend a new link.",
+            "danger",
+        )
+        return redirect(url_for("auth.login"))
+    except BadSignature:
+        flash("This password setup link is invalid.", "danger")
+        return redirect(url_for("auth.login"))
+
+    user = db.session.get(User, payload.get("uid"))
+    nonce = payload.get("nonce")
+
+    if not user or not user.verify_invite_token(nonce):
+        flash(
+            "This password setup link has already been used or is no longer valid.",
+            "danger",
+        )
+        return redirect(url_for("auth.login"))
+
+    if request.method == "POST":
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if len(password) < 8:
+            flash("Password must contain at least 8 characters.", "danger")
+            return render_template("auth/set_password.html", staff=user)
+
+        if password != confirm_password:
+            flash("Passwords do not match.", "danger")
+            return render_template("auth/set_password.html", staff=user)
+
+        user.set_password(password)
+        user.clear_invite_token()
+        user.is_email_verified = True
+        db.session.commit()
+
+        flash(
+            "Your password has been set! You can now log in with your email and new password.",
+            "success",
+        )
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/set_password.html", staff=user)

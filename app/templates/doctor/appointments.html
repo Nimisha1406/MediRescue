@@ -27,6 +27,7 @@
                         <th>Time</th>
                         <th>Reason</th>
                         <th>Status</th>
+                        <th>Doctor Note</th>
                     </tr>
                 </thead>
 
@@ -43,31 +44,43 @@
 
                         <td>
                             {{ appointment.appointment_date.strftime('%d-%m-%Y') }}
+                            {% if appointment.original_date %}
+                                <br><small class="text-muted">Was: {{ appointment.original_date.strftime('%d-%m-%Y') }}</small>
+                            {% endif %}
                         </td>
 
-                        <td>{{ appointment.appointment_time }}</td>
+                        <td>
+                            {{ appointment.appointment_time }}
+                            {% if appointment.original_time %}
+                                <br><small class="text-muted">Was: {{ appointment.original_time }}</small>
+                            {% endif %}
+                        </td>
 
                         <td>{{ appointment.reason or 'Not specified' }}</td>
 
                         <td>
                             {% if appointment.status == 'approved' %}
-                                <span class="badge bg-success">Approved</span>
+                                <span class="badge bg-success">Accepted</span>
                             {% elif appointment.status == 'rejected' %}
-                                <span class="badge bg-danger">Rejected</span>
+                                <span class="badge bg-danger">Declined</span>
+                            {% elif appointment.status == 'rescheduled' %}
+                                <span class="badge bg-info text-dark">Shifted</span>
                             {% elif appointment.status == 'completed' %}
-                                <span class="badge bg-info">Completed</span>
+                                <span class="badge bg-primary">Completed</span>
                             {% else %}
                                 <span class="badge bg-warning text-dark">
                                     {{ appointment.status|capitalize }}
                                 </span>
                             {% endif %}
                         </td>
+
+                        <td><small>{{ appointment.staff_note or '—' }}</small></td>
                     </tr>
 
                     {% else %}
 
                     <tr>
-                        <td colspan="7" class="text-center py-4">
+                        <td colspan="8" class="text-center py-4">
                             You haven't booked any doctor appointments yet.
                         </td>
                     </tr>

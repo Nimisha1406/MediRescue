@@ -25,7 +25,9 @@
                         <th>Destination</th>
                         <th>Ambulance</th>
                         <th>Emergency Type</th>
+                        <th>Scheduled Slot</th>
                         <th>Status</th>
+                        <th>Staff Note</th>
                         <th>Date</th>
                     </tr>
                 </thead>
@@ -42,14 +44,29 @@
                         <td>{{ booking.destination }}</td>
 
                         <td>
-                            {{ booking.ambulance.vehicle_no }}
+                            {{ booking.ambulance.vehicle_no if booking.ambulance else 'Unassigned' }}
                         </td>
 
                         <td>{{ booking.emergency_type }}</td>
 
                         <td>
-                            {% if booking.status == 'completed' %}
-                                <span class="badge bg-success">Completed</span>
+                            {% if booking.scheduled_date %}
+                                <strong>{{ booking.scheduled_date.strftime('%d-%m-%Y') }}</strong>
+                                <br><small>{{ booking.scheduled_time }}</small>
+                            {% else %}
+                                <span class="text-muted small">Immediate</span>
+                            {% endif %}
+                        </td>
+
+                        <td>
+                            {% if booking.status == 'accepted' %}
+                                <span class="badge bg-success">Accepted</span>
+                            {% elif booking.status == 'rejected' %}
+                                <span class="badge bg-danger">Declined</span>
+                            {% elif booking.status == 'rescheduled' %}
+                                <span class="badge bg-info text-dark">Shifted</span>
+                            {% elif booking.status == 'completed' %}
+                                <span class="badge bg-primary">Completed</span>
                             {% elif booking.status == 'cancelled' %}
                                 <span class="badge bg-danger">Cancelled</span>
                             {% else %}
@@ -59,6 +76,8 @@
                             {% endif %}
                         </td>
 
+                        <td><small>{{ booking.staff_note or '—' }}</small></td>
+
                         <td>
                             {{ booking.created_at.strftime('%d-%m-%Y') if booking.created_at else 'N/A' }}
                         </td>
@@ -67,7 +86,7 @@
                     {% else %}
 
                     <tr>
-                        <td colspan="7" class="text-center py-4">
+                        <td colspan="9" class="text-center py-4">
                             You haven't made any ambulance bookings yet.
                         </td>
                     </tr>

@@ -1,24 +1,39 @@
+from datetime import datetime
+
 from flask import (
     render_template,
     request,
     redirect,
     url_for,
     flash,
-    abort
+    abort,
 )
-
 from flask_login import current_user
-from extensions import db
+from sqlalchemy.exc import SQLAlchemyError
 
+from extensions import db
 from app.blueprints.ambulance import ambulance_bp
 from app.models.ambulance import Ambulance
 from app.models.booking import Booking
 from app.models.user import User
-
 from app.middleware.permissions import (
     patient_required,
-    ambulance_staff_required
+    ambulance_staff_required,
 )
+from app.services.notification_service import send_reschedule_email
+from app.utils.distance import haversine_distance
+
+
+TIME_SLOTS = [
+    "09:00 AM",
+    "10:00 AM",
+    "11:00 AM",
+    "12:00 PM",
+    "02:00 PM",
+    "03:00 PM",
+    "04:00 PM",
+    "05:00 PM",
+]
 
 
 # PATIENT: View available ambulances
@@ -83,14 +98,45 @@ def book_ambulance():
             )
             return redirect(url_for("ambulance.book_ambulance"))
 
-        if not ambulances:
+        linked_ids = db.session.query(User.ambulance_id).filter(
+            User.role == "ambulance_staff",
+            User.ambulance_id.isnot(None),
+        )
+
+        available_query = Ambulance.query.filter(
+            Ambulance.status == "available",
+            Ambulance.id.in_(linked_ids),
+        )
+
+        # Row-level locking on PostgreSQL prevents two concurrent patients
+        # from being assigned the same ambulance.
+        if db.engine.dialect.name == "postgresql":
+            available_query = available_query.with_for_update(skip_locked=True)
+
+        locked_ambulances = available_query.all()
+
+        if not locked_ambulances:
             flash(
-                "No ambulances are currently available.",
-                "warning"
+                "No ambulances are currently available. Please try again shortly.",
+                "warning",
             )
             return redirect(url_for("ambulance.book_ambulance"))
 
-        selected_ambulance = ambulances[0]
+        # Assign the nearest available linked ambulance (fast in-memory Haversine)
+        selected_ambulance = None
+        shortest_distance = float("inf")
+        for candidate in locked_ambulances:
+            distance = haversine_distance(
+                pickup_latitude,
+                pickup_longitude,
+                candidate.latitude,
+                candidate.longitude,
+            )
+            if distance < shortest_distance:
+                shortest_distance = distance
+                selected_ambulance = candidate
+
+        estimated_minutes = round((shortest_distance / 40.0) * 60, 1) if shortest_distance > 0 else 1.0
 
         booking = Booking(
             patient_id=current_user.id,
@@ -100,17 +146,24 @@ def book_ambulance():
             pickup_latitude=pickup_latitude,
             pickup_longitude=pickup_longitude,
             emergency_type=emergency_type,
-            status="pending"
+            distance=shortest_distance,
+            estimated_time=estimated_minutes,
+            status="pending",
         )
 
         selected_ambulance.status = "booked"
 
-        db.session.add(booking)
-        db.session.commit()
+        try:
+            db.session.add(booking)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Could not complete booking due to a temporary conflict. Please try again.", "danger")
+            return redirect(url_for("ambulance.book_ambulance"))
 
         flash(
-            "Ambulance request sent successfully!",
-            "success"
+            f"Ambulance {selected_ambulance.vehicle_no} requested successfully ({shortest_distance} km away)!",
+            "success",
         )
 
         return redirect(url_for("ambulance.my_bookings"))
@@ -138,7 +191,7 @@ def my_bookings():
     )
 
 
-# AMBULANCE STAFF: View assigned booking requests
+# AMBULANCE STAFF: View registration status & assigned booking requests
 @ambulance_bp.route("/staff-dashboard")
 @ambulance_staff_required
 def staff_dashboard():
@@ -160,10 +213,22 @@ def staff_dashboard():
         Booking.created_at.desc()
     ).all()
 
+    status_counts = {
+        "total": len(bookings),
+        "pending": sum(1 for b in bookings if b.status == "pending"),
+        "accepted": sum(1 for b in bookings if b.status == "accepted"),
+        "rejected": sum(1 for b in bookings if b.status == "rejected"),
+        "rescheduled": sum(1 for b in bookings if b.status == "rescheduled"),
+    }
+
     return render_template(
         "ambulance/staff_dashboard.html",
         ambulance=ambulance,
-        bookings=bookings
+        user=current_user,
+        bookings=bookings,
+        status_counts=status_counts,
+        time_slots=TIME_SLOTS,
+        today=datetime.today().strftime("%Y-%m-%d"),
     )
 
 
@@ -181,48 +246,112 @@ def update_booking(booking_id, action):
     if not current_user.ambulance_id:
         abort(403)
 
-    ambulance = db.session.get(
-        Ambulance,
-        current_user.ambulance_id
+    amb_query = Ambulance.query.filter_by(id=current_user.ambulance_id)
+    booking_query = Booking.query.filter_by(
+        id=booking_id,
+        ambulance_id=current_user.ambulance_id,
     )
+    if db.engine.dialect.name == "postgresql":
+        amb_query = amb_query.with_for_update()
+        booking_query = booking_query.with_for_update()
 
+    ambulance = amb_query.first()
     if not ambulance:
         abort(403)
 
-    booking = Booking.query.filter_by(
-        id=booking_id,
-        ambulance_id=ambulance.id
-    ).first_or_404()
+    booking = booking_query.first_or_404()
 
-    if booking.status != "pending":
-
+    if booking.status not in ("pending", "rescheduled"):
         flash(
             "This booking has already been processed.",
             "warning"
         )
-
     elif action == "accept":
-
         booking.status = "accepted"
+        booking.updated_at = datetime.utcnow()
         ambulance.status = "booked"
-
         db.session.commit()
-
-        flash(
-            "Ambulance request accepted.",
-            "success"
-        )
-
+        flash("Ambulance request accepted.", "success")
     else:
-
         booking.status = "rejected"
+        booking.updated_at = datetime.utcnow()
         ambulance.status = "available"
-
         db.session.commit()
-
         flash(
             "Ambulance request declined. Vehicle is available again.",
             "success"
         )
 
+    return redirect(url_for("ambulance.staff_dashboard"))
+
+
+# AMBULANCE STAFF: Shift / reschedule a booking to another date or time
+@ambulance_bp.route(
+    "/booking/<int:booking_id>/reschedule",
+    methods=["POST"]
+)
+@ambulance_staff_required
+def reschedule_booking(booking_id):
+
+    if not current_user.ambulance_id:
+        abort(403)
+
+    amb_query = Ambulance.query.filter_by(id=current_user.ambulance_id)
+    booking_query = Booking.query.filter_by(
+        id=booking_id,
+        ambulance_id=current_user.ambulance_id,
+    )
+    if db.engine.dialect.name == "postgresql":
+        amb_query = amb_query.with_for_update()
+        booking_query = booking_query.with_for_update()
+
+    ambulance = amb_query.first()
+    if not ambulance:
+        abort(403)
+
+    booking = booking_query.first_or_404()
+
+    if booking.status not in ("pending", "accepted", "rescheduled"):
+        flash("Declined bookings cannot be rescheduled.", "warning")
+        return redirect(url_for("ambulance.staff_dashboard"))
+
+    new_date = request.form.get("new_date", "").strip()
+    new_time = request.form.get("new_time", "").strip()
+    staff_note = request.form.get("staff_note", "").strip()
+
+    if not new_date or not new_time:
+        flash("Please select a new date and time.", "danger")
+        return redirect(url_for("ambulance.staff_dashboard"))
+
+    try:
+        date_value = datetime.strptime(new_date, "%Y-%m-%d").date()
+    except ValueError:
+        flash("Invalid date selected.", "danger")
+        return redirect(url_for("ambulance.staff_dashboard"))
+
+    if date_value < datetime.today().date():
+        flash("Please select today or a future date.", "danger")
+        return redirect(url_for("ambulance.staff_dashboard"))
+
+    booking.scheduled_date = date_value
+    booking.scheduled_time = new_time
+    booking.staff_note = staff_note or None
+    booking.status = "rescheduled"
+    booking.updated_at = datetime.utcnow()
+
+    db.session.commit()
+
+    send_reschedule_email(
+        patient=booking.patient,
+        item_type="Ambulance Booking",
+        item_title=f"{ambulance.vehicle_no} ({ambulance.driver_name})",
+        new_date=date_value,
+        new_time=new_time,
+        staff_note=staff_note,
+    )
+
+    flash(
+        f"Ambulance booking shifted to {date_value.strftime('%d-%m-%Y')} at {new_time}.",
+        "info"
+    )
     return redirect(url_for("ambulance.staff_dashboard"))

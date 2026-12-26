@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -28,12 +29,14 @@ class Config:
     # CSRF Protection
     WTF_CSRF_ENABLED = True
 
-    # Session Security
+    # Session Security (expire when browser closes; disable remember-me persistence)
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
+    SESSION_PERMANENT = False
 
     REMEMBER_COOKIE_HTTPONLY = True
     REMEMBER_COOKIE_SAMESITE = "Lax"
+    REMEMBER_COOKIE_DURATION = timedelta(0)
 
     # Email Configuration (Gmail SMTP)
     MAIL_SERVER = os.getenv(
