@@ -12,7 +12,7 @@
             Book an Ambulance
         </h2>
         <p class="text-muted">
-            Select your pickup location and enter your destination.
+            Type your pickup and destination locations, pick from suggestions, or click directly on the map.
         </p>
     </div>
 
@@ -25,101 +25,163 @@
         <div class="card-body p-4">
 
             <form method="POST"
+                  id="ambulance-booking-form"
                   action="{{ url_for('ambulance.book_ambulance') }}">
 
                 <input type="hidden" name="csrf_token"
                        value="{{ csrf_token() }}">
 
-                <!-- Pickup Address -->
-                <div class="mb-3">
-                    <label class="form-label">Pickup Location</label>
-
-                    <input type="text"
-                           name="pickup_location"
-                           class="form-control"
-                           placeholder="Enter your pickup address"
-                           required>
-                </div>
-
-                <!-- Interactive Map -->
-                <h5 class="mt-4 mb-3">
-                    <i class="bi bi-geo-alt-fill text-danger"></i>
-                    Select Pickup Point on Map
+                <!-- Pickup Location Details -->
+                <h5 class="mb-3">
+                    <i class="bi bi-geo-alt-fill text-primary"></i>
+                    Pickup Location
                 </h5>
+
+                <div class="mb-2 position-relative">
+                    <label class="form-label" for="pickup_location">Pickup Address</label>
+                    <div class="input-group">
+                        <input type="text"
+                               name="pickup_location"
+                               id="pickup_location"
+                               class="form-control"
+                               placeholder="Enter pickup address, society, landmark, city, or PIN code (India)"
+                               autocomplete="off"
+                               required>
+                        <button type="button"
+                                id="search-pickup"
+                                class="btn btn-outline-primary">
+                            <i class="bi bi-search"></i> Find
+                        </button>
+                    </div>
+                    <div id="pickup-suggestions"
+                         class="list-group position-absolute w-100 shadow-sm"
+                         style="z-index: 1050; max-height: 220px; overflow-y: auto; display: none;"></div>
+                    <small id="pickup-status" class="text-muted"></small>
+                </div>
 
                 <div class="mb-3">
                     <button type="button"
                             id="get-location"
-                            class="btn btn-outline-primary">
-
+                            class="btn btn-outline-primary btn-sm">
                         <i class="bi bi-crosshair"></i>
                         Use My Current Location
-
                     </button>
                 </div>
 
-                <div id="map"
-                     style="height: 400px; width: 100%; border-radius: 12px;">
-                </div>
-
-                <p class="text-muted mt-2">
-                    Click anywhere on the map to select your pickup point.
-                </p>
-
-                <!-- Pickup Coordinates -->
-                <div class="row mt-3">
-
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Pickup Latitude</label>
-
+                <div class="row mb-3">
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label small" for="pickup_latitude">Pickup Latitude</label>
                         <input type="number"
                                step="any"
                                name="pickup_latitude"
                                id="pickup_latitude"
-                               class="form-control"
-                               placeholder="Select on map"
-                               readonly
-                               required>
+                               class="form-control form-control-sm"
+                               placeholder="Auto-filled from search or map"
+                               readonly>
                     </div>
-
-                    <div class="col-md-6 mb-3">
-                        <label class="form-label">Pickup Longitude</label>
-
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label small" for="pickup_longitude">Pickup Longitude</label>
                         <input type="number"
                                step="any"
                                name="pickup_longitude"
                                id="pickup_longitude"
-                               class="form-control"
-                               placeholder="Select on map"
-                               readonly
-                               required>
+                               class="form-control form-control-sm"
+                               placeholder="Auto-filled from search or map"
+                               readonly>
                     </div>
-
                 </div>
 
                 <hr class="my-4">
 
-                <!-- Destination -->
+                <!-- Destination Location Details -->
                 <h5 class="mb-3">
-                    <i class="bi bi-hospital text-success"></i>
+                    <i class="bi bi-hospital text-danger"></i>
                     Destination Details
                 </h5>
 
-                <div class="mb-3">
-                    <label class="form-label">Destination</label>
-
-                    <input type="text"
-                           name="destination"
-                           class="form-control"
-                           placeholder="Enter hospital or destination"
-                           required>
+                <div class="mb-2 position-relative">
+                    <label class="form-label" for="destination">Destination Address</label>
+                    <div class="input-group">
+                        <input type="text"
+                               name="destination"
+                               id="destination"
+                               class="form-control"
+                               placeholder="Enter hospital, address, landmark, city, or PIN code (India)"
+                               autocomplete="off"
+                               required>
+                        <button type="button"
+                                id="search-destination"
+                                class="btn btn-outline-danger">
+                            <i class="bi bi-search"></i> Find
+                        </button>
+                    </div>
+                    <div id="destination-suggestions"
+                         class="list-group position-absolute w-100 shadow-sm"
+                         style="z-index: 1050; max-height: 220px; overflow-y: auto; display: none;"></div>
+                    <small id="destination-status" class="text-muted"></small>
                 </div>
+
+                <div class="row mb-4">
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label small" for="destination_latitude">Destination Latitude</label>
+                        <input type="number"
+                               step="any"
+                               name="destination_latitude"
+                               id="destination_latitude"
+                               class="form-control form-control-sm"
+                               placeholder="Auto-filled from search or map"
+                               readonly>
+                    </div>
+                    <div class="col-md-6 mb-2">
+                        <label class="form-label small" for="destination_longitude">Destination Longitude</label>
+                        <input type="number"
+                               step="any"
+                               name="destination_longitude"
+                               id="destination_longitude"
+                               class="form-control form-control-sm"
+                               placeholder="Auto-filled from search or map"
+                               readonly>
+                    </div>
+                </div>
+
+                <!-- Interactive Map -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h5 class="mb-0">
+                        <i class="bi bi-map text-primary"></i>
+                        Interactive Map
+                    </h5>
+                    <div class="btn-group btn-group-sm" role="group" aria-label="Map click mode">
+                        <button type="button" id="mode-pickup" class="btn btn-primary active">
+                            <i class="bi bi-geo-alt-fill"></i> Set Pickup on Map
+                        </button>
+                        <button type="button" id="mode-destination" class="btn btn-outline-danger">
+                            <i class="bi bi-flag-fill"></i> Set Destination on Map
+                        </button>
+                    </div>
+                </div>
+
+                <div id="map"
+                     data-geocode-url="{{ url_for('ambulance.api_geocode') }}"
+                     data-reverse-url="{{ url_for('ambulance.api_reverse_geocode') }}"
+                     data-route-url="{{ url_for('ambulance.api_route') }}"
+                     style="height: 420px; width: 100%; border-radius: 12px;">
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 mb-3 gap-2">
+                    <small class="text-muted">
+                        Blue pin = Pickup, Red pin = Destination. You can click the map or drag either pin to adjust.
+                    </small>
+                    <small id="route-summary" class="fw-semibold text-primary"></small>
+                </div>
+
+                <hr class="my-4">
 
                 <!-- Emergency Type -->
                 <div class="mb-4">
-                    <label class="form-label">Emergency Type</label>
+                    <label class="form-label" for="emergency_type">Emergency Type</label>
 
                     <select name="emergency_type"
+                            id="emergency_type"
                             class="form-select"
                             required>
 
@@ -138,7 +200,7 @@
                     <div class="alert alert-success">
                         <i class="bi bi-check-circle-fill"></i>
                         {{ ambulances|length }}
-                        ambulance(s) currently available.
+                        ambulance(s) currently available. The nearest one will be assigned automatically.
                     </div>
 
                 {% else %}

@@ -7,6 +7,7 @@ from flask import (
     url_for,
     flash,
     abort,
+    jsonify,
 )
 from flask_login import current_user
 from sqlalchemy.exc import SQLAlchemyError
@@ -21,6 +22,12 @@ from app.middleware.permissions import (
     ambulance_staff_required,
 )
 from app.services.notification_service import send_reschedule_email
+from app.services.geocoding_service import (
+    geocode_location,
+    geocode_best,
+    reverse_geocode,
+)
+from app.services.routing_service import calculate_route
 from app.utils.distance import haversine_distance
 
 
@@ -55,6 +62,77 @@ def available_ambulances():
     )
 
 
+def _parse_coordinates(lat_raw, lon_raw):
+    """Parse float lat/lon pair and check basic geographic bounds."""
+    try:
+        lat = float(lat_raw)
+        lon = float(lon_raw)
+    except (TypeError, ValueError):
+        return None, None
+
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None, None
+
+    return lat, lon
+
+
+# PATIENT: Forward geocoding API (address -> coordinates)
+@ambulance_bp.route("/api/geocode")
+@patient_required
+def api_geocode():
+    query = request.args.get("q", "").strip()
+    if len(query) < 2:
+        return jsonify({"results": []})
+    bias_lat, bias_lon = _parse_coordinates(
+        request.args.get("bias_lat"),
+        request.args.get("bias_lon"),
+    )
+    return jsonify(
+        {
+            "results": geocode_location(
+                query,
+                limit=5,
+                bias_lat=bias_lat,
+                bias_lon=bias_lon,
+            )
+        }
+    )
+
+
+# PATIENT: Reverse geocoding API (coordinates -> address)
+@ambulance_bp.route("/api/reverse-geocode")
+@patient_required
+def api_reverse_geocode():
+    lat, lon = _parse_coordinates(
+        request.args.get("lat"),
+        request.args.get("lon"),
+    )
+    if lat is None or lon is None:
+        return jsonify({"result": None}), 400
+    return jsonify({"result": reverse_geocode(lat, lon)})
+
+
+# PATIENT: Route preview API (pickup -> destination)
+@ambulance_bp.route("/api/route")
+@patient_required
+def api_route():
+    p_lat, p_lon = _parse_coordinates(
+        request.args.get("pickup_lat"),
+        request.args.get("pickup_lon"),
+    )
+    d_lat, d_lon = _parse_coordinates(
+        request.args.get("dest_lat"),
+        request.args.get("dest_lon"),
+    )
+    if None in (p_lat, p_lon, d_lat, d_lon):
+        return jsonify({"error": "Invalid coordinates"}), 400
+
+    route = calculate_route(p_lat, p_lon, d_lat, d_lon)
+    if not route:
+        return jsonify({"error": "Route unavailable"}), 404
+    return jsonify(route)
+
+
 # PATIENT: Book an ambulance
 @ambulance_bp.route("/book", methods=["GET", "POST"])
 @patient_required
@@ -82,21 +160,37 @@ def book_ambulance():
             flash("Please enter pickup and destination.", "danger")
             return redirect(url_for("ambulance.book_ambulance"))
 
-        try:
-            pickup_latitude = float(
-                request.form.get("pickup_latitude")
-            )
+        pickup_latitude, pickup_longitude = _parse_coordinates(
+            request.form.get("pickup_latitude"),
+            request.form.get("pickup_longitude"),
+        )
+        if pickup_latitude is None or pickup_longitude is None:
+            pickup_match = geocode_best(pickup)
+            if pickup_match:
+                pickup_latitude = pickup_match["lat"]
+                pickup_longitude = pickup_match["lon"]
+            else:
+                flash(
+                    "Could not find coordinates for the pickup location. Please search and select it on the map.",
+                    "danger",
+                )
+                return redirect(url_for("ambulance.book_ambulance"))
 
-            pickup_longitude = float(
-                request.form.get("pickup_longitude")
-            )
-
-        except (TypeError, ValueError):
-            flash(
-                "Please select a valid pickup location on the map.",
-                "danger"
-            )
-            return redirect(url_for("ambulance.book_ambulance"))
+        destination_latitude, destination_longitude = _parse_coordinates(
+            request.form.get("destination_latitude"),
+            request.form.get("destination_longitude"),
+        )
+        if destination_latitude is None or destination_longitude is None:
+            dest_match = geocode_best(destination)
+            if dest_match:
+                destination_latitude = dest_match["lat"]
+                destination_longitude = dest_match["lon"]
+            else:
+                flash(
+                    "Could not find coordinates for the destination. Please search and select it on the map.",
+                    "danger",
+                )
+                return redirect(url_for("ambulance.book_ambulance"))
 
         linked_ids = db.session.query(User.ambulance_id).filter(
             User.role == "ambulance_staff",
@@ -145,6 +239,8 @@ def book_ambulance():
             destination=destination,
             pickup_latitude=pickup_latitude,
             pickup_longitude=pickup_longitude,
+            destination_latitude=destination_latitude,
+            destination_longitude=destination_longitude,
             emergency_type=emergency_type,
             distance=shortest_distance,
             estimated_time=estimated_minutes,
