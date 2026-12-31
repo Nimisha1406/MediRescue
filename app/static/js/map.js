@@ -1,6 +1,7 @@
 /* =========================================
    MEDIRESCUE - MAP FUNCTIONALITY
-   Leaflet.js + OpenStreetMap + Geocoding + OSRM Route Preview
+   Leaflet.js + Detailed Layers (Street / Satellite / Terrain)
+   India-only Geocoding + OSRM Route Preview + Live Ambulance & Hospital Pins
    ========================================= */
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -19,7 +20,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const reverseUrl = mapElement.dataset.reverseUrl || "/ambulance/api/reverse-geocode";
     const routeUrl = mapElement.dataset.routeUrl || "/ambulance/api/route";
 
-    // Default map view: Asansol
+    // Default map view: Asansol, West Bengal, India
     const defaultLatitude = 23.6889;
     const defaultLongitude = 86.9661;
 
@@ -28,13 +29,58 @@ document.addEventListener("DOMContentLoaded", function () {
     const map = L.map("map", {
         maxBounds: indiaBounds,
         maxBoundsViscosity: 0.9,
-        minZoom: 5
-    }).setView([defaultLatitude, defaultLongitude], 13);
+        minZoom: 5,
+        maxZoom: 19,
+        zoomSnap: 0.5
+    }).setView([defaultLatitude, defaultLongitude], 14);
 
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    // Detailed base layers: Street, Satellite (with street labels), and Terrain
+    const streetLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19
-    }).addTo(map);
+    });
+
+    const satelliteImagery = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+            attribution: "Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics",
+            maxZoom: 19
+        }
+    );
+
+    const satelliteLabels = L.tileLayer(
+        "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+        {
+            attribution: "",
+            maxZoom: 19
+        }
+    );
+
+    const satelliteLayer = L.layerGroup([satelliteImagery, satelliteLabels]);
+
+    const terrainLayer = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; OpenStreetMap contributors, SRTM | &copy; <a href="https://opentopomap.org">OpenTopoMap</a>',
+        maxZoom: 17
+    });
+
+    streetLayer.addTo(map);
+
+    const baseLayers = {
+        "Detailed Street": streetLayer,
+        "Satellite + Labels": satelliteLayer,
+        "Terrain / Topo": terrainLayer
+    };
+
+    const ambulanceLayerGroup = L.layerGroup().addTo(map);
+    const hospitalLayerGroup = L.layerGroup().addTo(map);
+
+    const overlays = {
+        "Available Ambulances": ambulanceLayerGroup,
+        "Nearby Hospitals": hospitalLayerGroup
+    };
+
+    L.control.layers(baseLayers, overlays, { position: "topright", collapsed: true }).addTo(map);
+    L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
 
     function createPinIcon(color) {
         return L.divIcon({
@@ -49,8 +95,59 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    function createBadgeIcon(bgColor, text, borderColor) {
+        return L.divIcon({
+            className: "medirescue-badge-pin",
+            html: `<div style="background:${bgColor};color:#fff;border:2px solid ${borderColor || "#fff"};border-radius:50%;width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;box-shadow:0 2px 6px rgba(0,0,0,0.3);">${text}</div>`,
+            iconSize: [28, 28],
+            iconAnchor: [14, 14],
+            popupAnchor: [0, -14]
+        });
+    }
+
     const pickupIcon = createPinIcon("#0878c9");
     const destinationIcon = createPinIcon("#e63946");
+    const ambulanceIcon = createBadgeIcon("#198754", "A");
+    const hospitalIcon = createBadgeIcon("#0dcaf0", "H");
+
+    // Plot available ambulances directly on the map
+    let ambulanceList = [];
+    try {
+        ambulanceList = JSON.parse(mapElement.dataset.ambulances || "[]");
+    } catch (err) {
+        ambulanceList = [];
+    }
+
+    ambulanceList.forEach(amb => {
+        const lat = parseFloat(amb.lat);
+        const lon = parseFloat(amb.lon);
+        if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+        L.marker([lat, lon], { icon: ambulanceIcon })
+            .bindPopup(`<strong>${amb.vehicle_no}</strong><br>Driver: ${amb.driver_name}<br><small class="text-success">Available</small>`)
+            .addTo(ambulanceLayerGroup);
+    });
+
+    // Live cursor coordinate readout
+    const coordsReadout = document.getElementById("map-coords");
+    if (coordsReadout) {
+        map.on("mousemove", function (event) {
+            coordsReadout.textContent = `Cursor: ${event.latlng.lat.toFixed(5)}, ${event.latlng.lng.toFixed(5)} | Zoom: ${map.getZoom()}`;
+        });
+    }
+
+    // Expand / collapse map height toggle
+    const expandBtn = document.getElementById("toggle-fullscreen");
+    let isExpanded = false;
+    if (expandBtn) {
+        expandBtn.addEventListener("click", function () {
+            isExpanded = !isExpanded;
+            mapElement.style.height = isExpanded ? "680px" : "480px";
+            expandBtn.innerHTML = isExpanded
+                ? '<i class="bi bi-fullscreen-exit"></i> Collapse'
+                : '<i class="bi bi-arrows-fullscreen"></i> Expand';
+            setTimeout(() => map.invalidateSize(), 150);
+        });
+    }
 
     const fields = {
         pickup: {
@@ -129,9 +226,9 @@ document.addEventListener("DOMContentLoaded", function () {
             const bounds = L.latLngBounds([pMarker.getLatLng(), dMarker.getLatLng()]);
             map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
         } else if (pMarker) {
-            map.setView(pMarker.getLatLng(), 15);
+            map.setView(pMarker.getLatLng(), 16);
         } else if (dMarker) {
-            map.setView(dMarker.getLatLng(), 15);
+            map.setView(dMarker.getLatLng(), 16);
         }
     }
 
@@ -161,11 +258,11 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (data.geometry && data.geometry.coordinates) {
                 const latLngs = data.geometry.coordinates.map(coord => [coord[1], coord[0]]);
-                routeLayer = L.polyline(latLngs, { color: "#0878c9", weight: 5, opacity: 0.8 }).addTo(map);
+                routeLayer = L.polyline(latLngs, { color: "#0878c9", weight: 5, opacity: 0.85 }).addTo(map);
             } else {
                 routeLayer = L.polyline(
                     [[parseFloat(pLat), parseFloat(pLon)], [parseFloat(dLat), parseFloat(dLon)]],
-                    { color: "#0878c9", weight: 3, dashArray: "8, 8", opacity: 0.8 }
+                    { color: "#0878c9", weight: 3, dashArray: "8, 8", opacity: 0.85 }
                 ).addTo(map);
             }
 
@@ -258,7 +355,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
             btn.addEventListener("click", function () {
                 hideSuggestions(kind);
-                // Keep the patient's full typed address when only the closest area matched
                 const keepTypedText = item.approximate && fields[kind].text && fields[kind].text.value.trim();
                 const displayToShow = keepTypedText ? fields[kind].text.value.trim() : item.display_name;
                 setPoint(kind, item.lat, item.lon, displayToShow, true, false);
@@ -291,7 +387,7 @@ document.addEventListener("DOMContentLoaded", function () {
             return;
         }
 
-        setStatus(kind, "Searching location...", false);
+        setStatus(kind, "Searching India locations...", false);
 
         try {
             const center = map.getCenter();
@@ -306,7 +402,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
             if (results.length === 0) {
                 hideSuggestions(kind);
-                setStatus(kind, "No match found. Try adding city/state or click on the map.", true);
+                setStatus(kind, "No matching location found in India. Try adding city/PIN code or click on the map.", true);
                 return;
             }
 
@@ -352,7 +448,6 @@ document.addEventListener("DOMContentLoaded", function () {
         f.text.addEventListener("focus", () => setActiveMode(kind));
 
         f.text.addEventListener("input", function () {
-            // Clear stale coordinates whenever user edits the address manually
             if (f.lat) f.lat.value = "";
             if (f.lon) f.lon.value = "";
             setStatus(kind, "", false);
@@ -420,6 +515,73 @@ document.addEventListener("DOMContentLoaded", function () {
                     setStatus("pickup", "Unable to access location. Allow permission or search above.", true);
                 }
             );
+        });
+    }
+
+    // Nearby Hospitals lookup using India-only geocoding around pickup/map center
+    const hospitalsBtn = document.getElementById("find-hospitals");
+    const hospitalsStatus = document.getElementById("hospitals-status");
+    if (hospitalsBtn) {
+        hospitalsBtn.addEventListener("click", async function () {
+            hospitalLayerGroup.clearLayers();
+            if (hospitalsStatus) hospitalsStatus.textContent = "Searching nearby hospitals...";
+
+            const pLat = fields.pickup.lat && fields.pickup.lat.value ? parseFloat(fields.pickup.lat.value) : null;
+            const pLon = fields.pickup.lon && fields.pickup.lon.value ? parseFloat(fields.pickup.lon.value) : null;
+            const center = pLat !== null && pLon !== null ? { lat: pLat, lng: pLon } : map.getCenter();
+
+            try {
+                const url = `${geocodeUrl}?q=${encodeURIComponent("hospital")}&bias_lat=${encodeURIComponent(center.lat.toFixed(5))}&bias_lon=${encodeURIComponent(center.lng.toFixed(5))}`;
+                const resp = await fetch(url);
+                if (!resp.ok) {
+                    if (hospitalsStatus) hospitalsStatus.textContent = "Could not load nearby hospitals right now.";
+                    return;
+                }
+                const data = await resp.json();
+                const results = data.results || [];
+
+                if (results.length === 0) {
+                    if (hospitalsStatus) hospitalsStatus.textContent = "No hospitals found nearby. Try searching by hospital name.";
+                    return;
+                }
+
+                const boundsPoints = [];
+                results.forEach(item => {
+                    const marker = L.marker([item.lat, item.lon], { icon: hospitalIcon }).addTo(hospitalLayerGroup);
+                    const popupDiv = document.createElement("div");
+                    popupDiv.style.minWidth = "180px";
+                    const title = document.createElement("strong");
+                    title.textContent = item.display_name.split(",")[0];
+                    const desc = document.createElement("div");
+                    desc.className = "small text-muted mb-2";
+                    desc.textContent = item.display_name;
+                    const useBtn = document.createElement("button");
+                    useBtn.type = "button";
+                    useBtn.className = "btn btn-sm btn-danger w-100";
+                    useBtn.textContent = "Set as Destination";
+                    useBtn.addEventListener("click", function () {
+                        setPoint("destination", item.lat, item.lon, item.display_name, true, false);
+                        setStatus("destination", `Selected hospital: (${item.lat.toFixed(5)}, ${item.lon.toFixed(5)})`, false);
+                        marker.closePopup();
+                    });
+                    popupDiv.appendChild(title);
+                    popupDiv.appendChild(desc);
+                    popupDiv.appendChild(useBtn);
+                    marker.bindPopup(popupDiv);
+                    boundsPoints.push([item.lat, item.lon]);
+                });
+
+                if (boundsPoints.length > 0) {
+                    if (pLat !== null && pLon !== null) boundsPoints.push([pLat, pLon]);
+                    map.fitBounds(L.latLngBounds(boundsPoints), { padding: [50, 50], maxZoom: 15 });
+                }
+
+                if (hospitalsStatus) {
+                    hospitalsStatus.textContent = `Showing ${results.length} nearby hospital(s). Click an H pin to set as Destination.`;
+                }
+            } catch (err) {
+                if (hospitalsStatus) hospitalsStatus.textContent = "Could not load nearby hospitals right now.";
+            }
         });
     }
 

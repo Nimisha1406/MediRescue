@@ -264,9 +264,20 @@ def book_ambulance():
 
         return redirect(url_for("ambulance.my_bookings"))
 
+    ambulances_data = [
+        {
+            "vehicle_no": amb.vehicle_no,
+            "driver_name": amb.driver_name,
+            "lat": amb.latitude,
+            "lon": amb.longitude,
+        }
+        for amb in ambulances
+    ]
+
     return render_template(
         "ambulance/book.html",
-        ambulances=ambulances
+        ambulances=ambulances,
+        ambulances_data=ambulances_data,
     )
 
 

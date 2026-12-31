@@ -150,27 +150,46 @@
                         <i class="bi bi-map text-primary"></i>
                         Interactive Map
                     </h5>
-                    <div class="btn-group btn-group-sm" role="group" aria-label="Map click mode">
-                        <button type="button" id="mode-pickup" class="btn btn-primary active">
-                            <i class="bi bi-geo-alt-fill"></i> Set Pickup on Map
+                    <div class="d-flex flex-wrap gap-2 align-items-center">
+                        <div class="btn-group btn-group-sm" role="group" aria-label="Map click mode">
+                            <button type="button" id="mode-pickup" class="btn btn-primary active">
+                                <i class="bi bi-geo-alt-fill"></i> Set Pickup on Map
+                            </button>
+                            <button type="button" id="mode-destination" class="btn btn-outline-danger">
+                                <i class="bi bi-flag-fill"></i> Set Destination on Map
+                            </button>
+                        </div>
+                        <button type="button" id="find-hospitals" class="btn btn-outline-success btn-sm">
+                            <i class="bi bi-hospital"></i> Nearby Hospitals
                         </button>
-                        <button type="button" id="mode-destination" class="btn btn-outline-danger">
-                            <i class="bi bi-flag-fill"></i> Set Destination on Map
+                        <button type="button" id="toggle-fullscreen" class="btn btn-outline-secondary btn-sm" title="Expand or collapse map">
+                            <i class="bi bi-arrows-fullscreen"></i> Expand
                         </button>
                     </div>
                 </div>
 
-                <div id="map"
-                     data-geocode-url="{{ url_for('ambulance.api_geocode') }}"
-                     data-reverse-url="{{ url_for('ambulance.api_reverse_geocode') }}"
-                     data-route-url="{{ url_for('ambulance.api_route') }}"
-                     style="height: 420px; width: 100%; border-radius: 12px;">
+                <div id="map-wrapper" style="position: relative;">
+                    <div id="map"
+                         data-geocode-url="{{ url_for('ambulance.api_geocode') }}"
+                         data-reverse-url="{{ url_for('ambulance.api_reverse_geocode') }}"
+                         data-route-url="{{ url_for('ambulance.api_route') }}"
+                         data-ambulances='{{ ambulances_data | tojson }}'
+                         style="height: 480px; width: 100%; border-radius: 12px; border: 1px solid #d5e0ea;">
+                    </div>
                 </div>
 
-                <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 mb-3 gap-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-2 mb-1 gap-2">
                     <small class="text-muted">
-                        Blue pin = Pickup, Red pin = Destination. You can click the map or drag either pin to adjust.
+                        <span class="badge bg-primary">Blue</span> Pickup &nbsp;
+                        <span class="badge bg-danger">Red</span> Destination &nbsp;
+                        <span class="badge bg-success">Green</span> Available Ambulance &nbsp;
+                        <span class="badge bg-info text-dark">H</span> Hospital
+                        &mdash; Use the top-right layer icon to switch Street / Satellite / Terrain view.
                     </small>
+                    <small id="map-coords" class="text-muted font-monospace"></small>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <small id="hospitals-status" class="text-muted"></small>
                     <small id="route-summary" class="fw-semibold text-primary"></small>
                 </div>
 
